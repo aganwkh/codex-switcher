@@ -67,11 +67,30 @@ pub fn get_vault_dir() -> PathBuf {
     home_dir().join(".codex-switcher")
 }
 
-/// Locate `codex.cmd` / `codex.exe` / `codex` on PATH or npm global bin.
+/// Resolve the installed package on each launch so desktop updates do not leave a stale path.
 pub fn find_codex_executable() -> Option<PathBuf> {
+    find_cli(
+        crate::win32::codex_desktop_dir(),
+        env::var_os("PATH").as_deref(),
+        env::var_os("APPDATA").map(PathBuf::from),
+    )
+}
+
+fn find_cli(
+    desktop: Option<PathBuf>,
+    path: Option<&std::ffi::OsStr>,
+    appdata: Option<PathBuf>,
+) -> Option<PathBuf> {
+    if let Some(root) = desktop {
+        let cli = root.join(r"app\resources\codex.exe");
+        if cli.is_file() {
+            return Some(cli);
+        }
+    }
+
     let candidates = ["codex.cmd", "codex.exe", "codex"];
-    if let Ok(path_var) = env::var("PATH") {
-        for dir in env::split_paths(&path_var) {
+    if let Some(path_var) = path {
+        for dir in env::split_paths(path_var).filter(|dir| dir.is_absolute()) {
             for name in &candidates {
                 let p = dir.join(name);
                 if p.is_file() {
@@ -81,8 +100,8 @@ pub fn find_codex_executable() -> Option<PathBuf> {
         }
     }
 
-    if let Ok(appdata) = env::var("APPDATA") {
-        let npm_dir = PathBuf::from(appdata).join("npm");
+    if let Some(appdata) = appdata {
+        let npm_dir = appdata.join("npm");
         for name in ["codex.cmd", "codex.exe"] {
             let p = npm_dir.join(name);
             if p.is_file() {
@@ -132,4 +151,32 @@ pub fn extract_minimal_codex_config(codex_home: Option<&Path>) -> String {
 
     lines.push(String::new());
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_cli_wins_and_standalone_installs_still_work() {
+        let tmp = env::temp_dir().join(format!("csw-cli-{}-测试", std::process::id()));
+        fs::create_dir(&tmp).unwrap();
+        let desktop = tmp.join("Windows Apps/OpenAI.Codex_1.2.3.4_x64__2p2nqsd0c76g0");
+        let bin = tmp.join("standalone");
+        let bundled = desktop.join("app/resources/codex.exe");
+        let standalone = bin.join("codex.exe");
+        let npm = tmp.join("npm/codex.cmd");
+        for file in [&bundled, &standalone, &npm, &desktop.join("app/Codex.exe")] {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, b"").unwrap();
+        }
+        let detect = || find_cli(Some(desktop.clone()), Some(bin.as_os_str()), Some(tmp.clone()));
+        assert_eq!(detect().as_ref(), Some(&bundled));
+        fs::remove_file(&bundled).unwrap();
+        assert_eq!(detect().as_ref(), Some(&standalone));
+        fs::remove_file(&standalone).unwrap();
+        assert_eq!(find_cli(None, None, Some(tmp.clone())), Some(npm));
+        assert_eq!(find_cli(Some(desktop), None, None), None);
+        fs::remove_dir_all(tmp).unwrap();
+    }
 }

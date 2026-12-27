@@ -231,8 +231,9 @@ struct AppServerProcess {
 
 impl AppServerProcess {
     fn spawn(codex_home: &Path) -> Result<Self, String> {
-        let exe = find_codex_executable()
-            .ok_or_else(|| "未找到本机 `codex` CLI 可执行文件，请确认已安装 Codex CLI。".to_string())?;
+        let exe = find_codex_executable().ok_or_else(|| {
+            "未找到 Codex 桌面端自带的 CLI 或独立 CLI。请安装或更新 Windows 版 Codex 桌面端，或将独立 Codex CLI 加入 PATH。".to_string()
+        })?;
 
         let is_cmd = exe
             .extension()
@@ -490,6 +491,21 @@ impl Drop for AppServerProcess {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "Requires the Windows Codex desktop package"]
+fn desktop_cli_initializes_with_an_empty_home() {
+    let root = crate::win32::codex_desktop_dir().expect("Codex desktop package");
+    assert_eq!(
+        find_codex_executable(),
+        Some(root.join(r"app\resources\codex.exe"))
+    );
+    let home = make_temp_dir("codex_sw_test_").unwrap();
+    let result = AppServerProcess::spawn(&home).and_then(|mut client| client.initialize());
+    fs::remove_dir_all(home).unwrap();
+    result.unwrap();
 }
 
 pub struct ProbeResult {

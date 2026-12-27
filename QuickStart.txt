@@ -2,8 +2,10 @@ Codex 凭证切换台  |  Windows x64
 https://github.com/aganwkh/codex-switcher
 
 解压后双击 codex-switcher.exe。程序为第三方工具，未做代码签名。
-登录新账号和查询额度需要 Codex CLI，Windows 终端运行 codex --version 可检查。
-安装指南 https://developers.openai.com/codex/cli/
+登录和查询额度时，程序会自动查找 Windows 版 Codex 桌面端自带的 CLI。
+检测成功后，无需另装 CLI、配置 PATH 或保持桌面端运行。
+若未找到，程序会继续查找 PATH 和 %APPDATA%\npm 中的独立 CLI。
+仍提示找不到时，请更新桌面端或安装独立 CLI。安装指南 https://developers.openai.com/codex/cli/
 
 第一次使用
   · 已在本机登录且使用文件保存凭证，点击「导入当前登录账号」。

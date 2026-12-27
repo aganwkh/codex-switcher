@@ -14,15 +14,19 @@
 
 **下载包 3.3 MiB，主程序 9.8 MiB，关窗一分钟后实测工作集约 3.6 MiB。** 默认开启「关窗缩托盘」，点 × 就会卸载窗口并释放 WebView2。留在托盘里，右键仍能刷新额度、切换账号，左键随时打开面板。
 
+**已安装 Windows 版 Codex 桌面端？** 切换台会自动查找桌面端自带的 CLI。检测成功后可直接登录和刷新额度，无需另外安装 CLI 或配置 PATH。
+
 ![Codex 凭证切换台深色界面，展示各账号的 5 小时和每周额度、重置倒计时及切换操作](docs/preview.png)
 
 *上图使用虚构账号和模拟额度。第三方个人项目，与 OpenAI 无隶属关系。*
 
 ## 三步上手
 
-1. **检查环境。** 在 Windows 终端运行 `codex --version`。新增登录和查额度需要能运行 `codex app-server --stdio` 的 [Codex CLI](https://developers.openai.com/codex/cli/)。只装桌面端时，请先确认这条版本命令可用。
-2. **解压并运行。** [下载 ZIP](https://github.com/aganwkh/codex-switcher/releases/latest/download/Codex-Switcher-Windows-x64.zip)，双击 `codex-switcher.exe`。无需安装 Rust 或编译前端。若没有显示窗口，请检查 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
-3. **添加自己的账号。** 已有文件形式的登录凭证时，点「导入当前登录账号」。添加其他账号时，点「添加账号」→「隔离 OAuth 登录」→「生成官方 OAuth 登录链接」，在浏览器完成授权。也可以选设备码登录。
+1. **解压并运行。** [下载 ZIP](https://github.com/aganwkh/codex-switcher/releases/latest/download/Codex-Switcher-Windows-x64.zip)，双击 `codex-switcher.exe`。若没有显示窗口，请检查 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+2. **保存当前账号。** 已在本机登录且使用文件保存凭证时，点「导入当前登录账号」。还没有登录可直接进行下一步。
+3. **添加自己的账号。** 点「添加账号」→「隔离 OAuth 登录」→「生成官方 OAuth 登录链接」，在浏览器完成授权。也可以选设备码登录。
+
+**找不到 CLI 时怎么办？** 登录和刷新额度时，程序会向 Windows 查询当前用户安装的 `OpenAI.Codex` 包，在安装目录内查找 `app\resources\codex.exe`。桌面端不必保持运行。若找不到，程序会依次检查 PATH 中的绝对路径和 `%APPDATA%\npm`。仍然报错时，请更新桌面端，或安装支持 `app-server --stdio` 的[独立 Codex CLI](https://developers.openai.com/codex/cli/)。
 
 **切换前请保存工作。** 点「切换」会写入当前 Codex 的 `auth.json`。请重新打开已经运行的桌面端或 CLI 会话。默认关闭自动重启，启用后可能强制关闭仍在运行的 Codex 相关进程。使用系统密钥库存储登录信息时，文件切换可能不会生效。
 
@@ -66,7 +70,7 @@ cargo build --release --locked
 ./package.ps1
 ```
 
-程序输出到 `target/release/codex-switcher.exe`，分发包与校验值在 `dist/`。测试使用模拟数据。变更依赖时请同步核对[第三方声明](THIRD-PARTY-NOTICES.txt)。
+程序输出到 `target/release/codex-switcher.exe`，分发包与校验值在 `dist/`。常规测试使用模拟数据。已装桌面端时，可运行 `cargo test --release --locked desktop_cli_initializes_with_an_empty_home -- --ignored`，用临时空目录验证内置 CLI 的实际发现和初始化。变更依赖时请同步核对[第三方声明](THIRD-PARTY-NOTICES.txt)。
 
 维护者发布新版时，同步更新 `Cargo.toml` 和 `tauri.conf.json` 的版本号，运行 `cargo check` 更新并提交 `Cargo.lock`。推送到 `main` 后，在 [Actions → 发布 Windows 版](https://github.com/aganwkh/codex-switcher/actions/workflows/release.yml) 手动运行工作流。测试和构建成功后会创建版本标签并发布，首页的下载链接保持不变。
 

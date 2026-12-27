@@ -11,8 +11,8 @@ const DPAPI_ENTROPY: &[u8] = b"codex-switcher-dpapi-v1";
 #[cfg(windows)]
 mod imp {
     use super::*;
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
+    use std::ffi::{OsStr, OsString};
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use std::os::windows::process::CommandExt;
     use std::process::Command;
     use std::ptr;
@@ -43,6 +43,61 @@ mod imp {
 
     pub fn to_wide_null(s: &str) -> Vec<u16> {
         OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    /// Query the current user's registered main package, even when the desktop app is closed.
+    pub fn codex_desktop_dir() -> Option<PathBuf> {
+        use windows_sys::core::w;
+        use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
+        use windows_sys::Win32::Storage::Packaging::Appx::{
+            FindPackagesByPackageFamily, GetPackagePathByFullName, PACKAGE_FILTER_HEAD,
+        };
+
+        let family = w!("OpenAI.Codex_2p2nqsd0c76g0");
+        let (mut count, mut len) = (0, 0);
+        // The returned name pointers refer to the UTF-16 buffer, which stays alive through lookup.
+        unsafe {
+            if FindPackagesByPackageFamily(
+                family,
+                PACKAGE_FILTER_HEAD,
+                &mut count,
+                ptr::null_mut(),
+                &mut len,
+                ptr::null_mut(),
+                ptr::null_mut(),
+            ) != ERROR_INSUFFICIENT_BUFFER
+            {
+                return None;
+            }
+            let mut names = vec![ptr::null_mut(); count as usize];
+            let mut buffer = vec![0u16; len as usize];
+            if FindPackagesByPackageFamily(
+                family,
+                PACKAGE_FILTER_HEAD,
+                &mut count,
+                names.as_mut_ptr(),
+                &mut len,
+                buffer.as_mut_ptr(),
+                ptr::null_mut(),
+            ) != ERROR_SUCCESS
+            {
+                return None;
+            }
+            for name in names.into_iter().take(count as usize) {
+                let mut size = 0;
+                if GetPackagePathByFullName(name, &mut size, ptr::null_mut())
+                    != ERROR_INSUFFICIENT_BUFFER
+                {
+                    continue;
+                }
+                let mut path = vec![0u16; size as usize];
+                if GetPackagePathByFullName(name, &mut size, path.as_mut_ptr()) == ERROR_SUCCESS {
+                    let end = path.iter().position(|&c| c == 0)?;
+                    return Some(PathBuf::from(OsString::from_wide(&path[..end])));
+                }
+            }
+        }
+        None
     }
 
     pub fn protect_bytes(plaintext: &[u8]) -> Result<Vec<u8>, String> {
