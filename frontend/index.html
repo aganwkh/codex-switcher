@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
+  <title>Codex 凭证切换台</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <div class="ambient-glow" aria-hidden="true"></div>
+
+    <!-- Unified Frameless Titlebar + Application Header -->
+    <header class="topbar" id="topbar" data-tauri-drag-region>
+      <div class="topbar-left" data-tauri-drag-region>
+        <span class="brand-mark" aria-hidden="true" data-tauri-drag-region>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="2.5" width="7.5" height="7.5" rx="2.2" stroke="currentColor" stroke-width="2.1"/>
+            <rect x="14" y="2.5" width="7.5" height="7.5" rx="2.2" stroke="currentColor" stroke-width="2.1"/>
+            <rect x="2.5" y="14" width="7.5" height="7.5" rx="2.2" stroke="currentColor" stroke-width="2.1"/>
+            <rect x="14" y="14" width="7.5" height="7.5" rx="2.2" fill="currentColor"/>
+          </svg>
+        </span>
+        <h1 class="brand-title" data-tauri-drag-region>Codex 凭证切换台</h1>
+
+        <div class="desktop-status-group" id="desktopStatusGroup" hidden>
+          <span class="desktop-dot" id="desktopDot" aria-hidden="true"></span>
+          <span class="desktop-indicator" id="desktopIndicator" data-tauri-drag-region></span>
+          <button type="button" class="link-action" id="btnTopRestartDesktop" hidden>重启</button>
+        </div>
+      </div>
+
+      <div class="topbar-drag-spacer" id="topbarDragSpacer" data-tauri-drag-region></div>
+
+      <div class="topbar-right">
+        <div class="topbar-actions">
+          <button type="button" class="tool-btn" id="btnRefreshAll" title="并发刷新全部实时额度 (R)" aria-label="刷新全部额度">
+            <svg class="icon-refresh" width="14" height="14" viewBox="0 0 24 24" fill="none">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M21 3v5h-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="btnRefreshAllLabel">刷新额度</span>
+            <span class="stale-dot" id="refreshStaleDot" hidden title="数据距上次刷新已超过 15 分钟"></span>
+          </button>
+
+          <button type="button" class="tool-btn icon-only" id="btnToggleMask" title="隐藏或显示邮箱" aria-label="隐藏邮箱" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" id="iconEyeOpen">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.85"/>
+            </svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" id="iconEyeOff" hidden>
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M1 1l22 22" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+            </svg>
+          </button>
+
+          <button type="button" class="tool-btn icon-only" id="btnToggleTheme" title="切换深色 / 浅色外观" aria-label="切换外观">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" id="iconThemeSun">
+              <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.85"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+            </svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" id="iconThemeMoon" hidden>
+              <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+
+          <div class="topbar-sep" aria-hidden="true"></div>
+
+          <button type="button" class="btn btn-secondary" id="btnAddAccount">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+            <span>添加账号</span>
+          </button>
+
+          <button type="button" class="btn btn-primary" id="btnSwitchBest" title="智能切换到余量最充裕的账号 (B)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" fill="currentColor"/>
+            </svg>
+            <span>一键切至最佳</span>
+          </button>
+        </div>
+
+        <div class="topbar-sep win-sep" aria-hidden="true"></div>
+
+        <div class="win-controls" aria-label="窗口控制">
+          <button type="button" class="win-btn" id="btnWinMinimize" title="最小化" aria-label="最小化">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button type="button" class="win-btn" id="btnWinMaximize" title="最大化 / 还原" aria-label="最大化">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" id="iconWinMax">
+              <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.2" stroke="currentColor" stroke-width="1.25"/>
+            </svg>
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" id="iconWinRestore" hidden>
+              <rect x="2" y="3.5" width="6.5" height="6.5" rx="1" stroke="currentColor" stroke-width="1.2"/>
+              <path d="M4 3.5V2.8A1 1 0 0 1 5 1.8h4.2a1 1 0 0 1 1 1V7a1 1 0 0 1-1 1H8.5" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+          </button>
+          <button type="button" class="win-btn is-close" id="btnWinClose" title="关闭（缩至托盘并释放 WebView）" aria-label="关闭">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Scrollable Main Workspace -->
+    <div class="workspace-scroll">
+      <main class="workspace">
+        <!-- Unsaved active auth notice -->
+        <section class="notice-strip" id="unsavedBanner" hidden>
+          <div class="notice-copy">
+            <strong>检测到当前已登录账号尚未存入凭证库</strong>
+            <span id="unsavedDesc"></span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btnImportUnsaved">立即导入当前账号</button>
+        </section>
+
+        <!-- Manual desktop restart hint after switching -->
+        <section class="notice-strip notice-accent" id="restartHintBanner" hidden>
+          <div class="notice-copy">
+            <strong>凭证文件已切换完成</strong>
+            <span>新启动的 Codex CLI 会立即生效；Codex 桌面端正在运行，重启桌面端后即可加载新账号。</span>
+          </div>
+          <div class="notice-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnRestartDesktopNow">立即重启桌面端</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnDismissRestartHint">稍后手动重启</button>
+          </div>
+        </section>
+
+        <!-- Compact Frameless Telemetry Summary Strip -->
+        <section class="summary-bar" aria-label="账号池概览">
+          <div class="summary-metrics">
+            <div class="summary-item">
+              <span class="summary-k">当前激活</span>
+              <span class="summary-v summary-active tabular" id="metricActive">--</span>
+            </div>
+            <span class="summary-sep" aria-hidden="true"></span>
+            <div class="summary-item">
+              <span class="summary-k">可用账号</span>
+              <span class="summary-v tabular" id="metricReady">0 / 0</span>
+            </div>
+            <span class="summary-sep" aria-hidden="true"></span>
+            <div class="summary-item">
+              <span class="summary-k">5 小时均值</span>
+              <span class="summary-v tabular" id="metricAvg5h">--</span>
+            </div>
+            <span class="summary-sep" aria-hidden="true"></span>
+            <div class="summary-item">
+              <span class="summary-k">周均值</span>
+              <span class="summary-v tabular" id="metricAvg7d">--</span>
+            </div>
+            <span class="summary-sep" aria-hidden="true"></span>
+            <div class="summary-item">
+              <span class="summary-k">最早重置</span>
+              <span class="summary-v tabular" id="metricNextReset">暂无</span>
+            </div>
+          </div>
+
+          <div class="summary-prefs">
+            <label class="inline-select">
+              <span class="pref-label">自动刷新</span>
+              <span class="select-wrap">
+                <select id="selectAutoRefresh" aria-label="自动刷新间隔">
+                  <option value="0">关闭</option>
+                  <option value="5">每 5 分钟</option>
+                  <option value="15">每 15 分钟</option>
+                  <option value="30">每 30 分钟</option>
+                </select>
+                <svg class="select-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+            </label>
+
+            <label class="switch-field" id="restartDesktopSwitchWrap" hidden>
+              <input type="checkbox" id="toggleRestartDesktop" />
+              <span class="switch-track" aria-hidden="true"></span>
+              <span class="pref-label">切号自动重启桌面端</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Filter & Search Toolbar -->
+        <section class="list-toolbar" id="listToolbar" hidden aria-label="筛选与搜索">
+          <div class="filter-seg" role="tablist" aria-label="状态筛选">
+            <button type="button" class="filter-tab is-active" role="tab" aria-selected="true" data-filter="all">
+              <span>全部</span>
+              <span class="tab-count tabular" id="countAll">0</span>
+            </button>
+            <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="ready">
+              <span>可用</span>
+              <span class="tab-count tabular" id="countReady">0</span>
+            </button>
+            <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="limited">
+              <span>冷却 / 异常</span>
+              <span class="tab-count tabular" id="countLimited">0</span>
+            </button>
+          </div>
+
+          <div class="toolbar-right">
+            <label class="search-box" id="searchBox">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
+                <path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <input type="text" id="searchInput" placeholder="搜索别名或邮箱" autocomplete="off" spellcheck="false" />
+              <kbd class="search-kbd" id="searchKbd">/</kbd>
+              <button type="button" class="search-clear" id="btnSearchClear" hidden aria-label="清空搜索">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                  <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </label>
+            <span class="shortcut-hint">R 刷新 · B 切最佳 · ↑↓ 选行 · Enter 切换</span>
+          </div>
+        </section>
+
+        <!-- Unified Precision Account Console -->
+        <section class="list-console" id="listConsole" hidden aria-label="账号额度列表">
+          <div class="list-head" role="row">
+            <button type="button" class="col-sort" data-sort="smart" id="sortAccount" title="按默认智能顺序排序">
+              <span>账号</span>
+              <span class="sort-ind" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="col-sort" data-sort="primary" id="sortPrimary" title="按 5 小时剩余额度排序">
+              <span>5 小时额度</span>
+              <span class="sort-ind" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="col-sort" data-sort="secondary" id="sortSecondary" title="按每周剩余额度排序">
+              <span>每周额度（7 天）</span>
+              <span class="sort-ind" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="col-sort" data-sort="reset" id="sortReset" title="按最早重置时间排序">
+              <span>状态与更新</span>
+              <span class="sort-ind" aria-hidden="true"></span>
+            </button>
+            <div class="col-label col-actions-head">操作</div>
+          </div>
+
+          <div class="list-body" id="accountListBody" role="list"></div>
+
+          <div class="list-no-match" id="listNoMatch" hidden>
+            <span>没有符合当前筛选或搜索条件的账号。</span>
+            <button type="button" class="link-action" id="btnResetFilters">清除筛选</button>
+          </div>
+        </section>
+
+        <!-- Empty State -->
+        <section class="empty-state" id="emptyState" hidden>
+          <h2>开始管理你的多个 Codex 账号</h2>
+          <p>先一键导入本机当前正在使用的账号，再通过官方隔离 OAuth 登录依次添加其余备用账号。所有凭证均由 Windows DPAPI 加密存储在本地。</p>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary" id="btnEmptyImport">导入当前登录账号</button>
+            <button type="button" class="btn btn-secondary" id="btnEmptyOAuth">登录添加新账号</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Whisper-Quiet Pinned Status Footer -->
+    <footer class="app-footer">
+      <div class="footer-left">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="4" y="11" width="16" height="10" rx="2.5" stroke="currentColor" stroke-width="1.9"/>
+          <path d="M8 11V7a4 4 0 1 1 8 0v4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+        </svg>
+        <span id="footerSecurity">Windows DPAPI 加密库</span>
+      </div>
+      <div class="footer-right">
+        <label class="footer-check" title="开启后点击关闭按钮会销毁窗口释放 WebView 内存，仅留纯 Rust 托盘常驻">
+          <input type="checkbox" id="toggleMinimizeToTray" checked />
+          <span class="mini-check-box" aria-hidden="true"></span>
+          <span>关窗缩托盘（释放内存）</span>
+        </label>
+        <span class="footer-sep" aria-hidden="true"></span>
+        <span class="footer-runtime">
+          <span class="runtime-dot" aria-hidden="true"></span>
+          <span>Rust + Tauri v2</span>
+        </span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Add Account Modal -->
+  <div class="modal-backdrop" id="addModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+      <div class="modal-header">
+        <h2 id="addModalTitle">添加 Codex 账号</h2>
+        <button type="button" class="icon-btn" id="btnCloseAddModal" aria-label="关闭窗口">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="segmented" role="tablist" aria-label="添加方式">
+        <button type="button" class="seg-item is-active" role="tab" aria-selected="true" data-tab="oauth">隔离 OAuth 登录</button>
+        <button type="button" class="seg-item" role="tab" aria-selected="false" data-tab="current">导入当前登录</button>
+        <button type="button" class="seg-item" role="tab" aria-selected="false" data-tab="file">导入 auth.json</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label class="input-label" for="inputAlias">账号别名（可选）</label>
+            <input type="text" id="inputAlias" class="text-input" placeholder="例如：主号、备1、备2" maxlength="40" />
+          </div>
+          <div class="form-row">
+            <label class="input-label" for="inputNotes">备注（可选）</label>
+            <input type="text" id="inputNotes" class="text-input" placeholder="例如：Plus 个人号" maxlength="80" />
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel="oauth">
+          <p class="panel-hint">在独立隔离目录发起官方登录，不会覆盖当前正在使用的账号。推荐直接点击「无痕窗口打开」，避免与已有浏览器登录态冲突。</p>
+
+          <div id="oauthIdleBox" class="oauth-actions">
+            <button type="button" class="btn btn-primary" id="btnStartOAuth">生成官方 OAuth 登录链接</button>
+            <button type="button" class="btn btn-secondary" id="btnStartDeviceCode">改用设备码登录</button>
+          </div>
+
+          <div id="oauthPendingBox" class="oauth-pending" hidden>
+            <div class="oauth-status-line">
+              <span class="spinner" aria-hidden="true"></span>
+              <strong id="oauthStatusTitle">正在等待浏览器完成授权...</strong>
+            </div>
+
+            <div id="oauthUrlGroup" class="oauth-box" hidden>
+              <div class="oauth-url-preview" id="oauthUrlText"></div>
+              <div class="oauth-btn-row">
+                <button type="button" class="btn btn-primary btn-sm" id="btnOpenAuthIncognito">无痕窗口打开</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnCopyAuthUrl">复制链接</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnOpenAuthDefault">默认浏览器</button>
+              </div>
+            </div>
+
+            <div id="deviceCodeGroup" class="oauth-box" hidden>
+              <div class="device-code-row">
+                <span>一次性设备码：</span>
+                <strong class="device-code tabular" id="deviceUserCode"></strong>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnCopyDeviceCode">复制设备码</button>
+              </div>
+              <div class="oauth-btn-row">
+                <button type="button" class="btn btn-primary btn-sm" id="btnOpenDeviceIncognito">无痕窗口打开验证页</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnOpenDeviceDefault">默认浏览器打开</button>
+              </div>
+            </div>
+
+            <div class="oauth-cancel-row">
+              <button type="button" class="btn btn-ghost btn-sm" id="btnCancelOAuth">取消本次登录</button>
+            </div>
+          </div>
+
+          <div id="oauthErrorBox" class="inline-error" hidden></div>
+        </div>
+
+        <div class="tab-panel" data-panel="current" hidden>
+          <p class="panel-hint">读取本机 <code>~/.codex/auth.json</code> 的当前登录凭证并 DPAPI 加密入库，同时立即拉取实时额度。</p>
+          <div class="oauth-actions">
+            <button type="button" class="btn btn-primary" id="btnModalImportCurrent">导入当前已登录账号</button>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel="file" hidden>
+          <p class="panel-hint">通过系统文件对话框选择备份的 <code>auth.json</code>，或直接粘贴绝对路径导入。</p>
+          <div class="form-row">
+            <label class="input-label" for="inputAuthPath">凭证文件路径</label>
+            <div class="path-picker-row">
+              <input type="text" id="inputAuthPath" class="text-input" placeholder="例如：C:\Users\用户名\.codex\auth.json" />
+              <button type="button" class="btn btn-secondary" id="btnPickAuthFile">浏览文件</button>
+            </div>
+          </div>
+          <div class="oauth-actions">
+            <button type="button" class="btn btn-primary" id="btnModalImportFile">导入并拉取额度</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Account Modal -->
+  <div class="modal-backdrop" id="editModal" hidden>
+    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+      <div class="modal-header">
+        <h2 id="editModalTitle">编辑账号信息</h2>
+        <button type="button" class="icon-btn" id="btnCloseEditModal" aria-label="关闭窗口">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <label class="input-label" for="editAliasInput">账号别名</label>
+          <input type="text" id="editAliasInput" class="text-input" maxlength="40" />
+        </div>
+        <div class="form-row">
+          <label class="input-label" for="editNotesInput">备注</label>
+          <input type="text" id="editNotesInput" class="text-input" maxlength="80" placeholder="可选备注" />
+        </div>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-secondary" id="btnCancelEdit">取消</button>
+          <button type="button" class="btn btn-primary" id="btnSaveEdit">保存修改</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Delete Confirmation Modal -->
+  <div class="modal-backdrop" id="deleteModal" hidden>
+    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+      <div class="modal-header">
+        <h2 id="deleteModalTitle">移除凭证</h2>
+        <button type="button" class="icon-btn" id="btnCloseDeleteModal" aria-label="关闭窗口">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="delete-copy" id="deleteModalCopy"></p>
+        <p class="panel-hint">仅从本地加密凭证库移除记录，不会删除当前已激活的 <code>~/.codex/auth.json</code>。</p>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-secondary" id="btnCancelDelete">取消</button>
+          <button type="button" class="btn btn-danger" id="btnConfirmDelete">确认移除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

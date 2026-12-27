@@ -1,0 +1,26 @@
+Codex 凭证切换台  |  Windows x64
+https://github.com/aganwkh/codex-switcher
+
+解压后双击 codex-switcher.exe。程序为第三方工具，未做代码签名。
+登录新账号和查询额度需要 Codex CLI，Windows 终端运行 codex --version 可检查。
+安装指南 https://developers.openai.com/codex/cli/
+
+第一次使用
+  · 已在本机登录且使用文件保存凭证，点击「导入当前登录账号」。
+  · 添加自己的其他账号，点「添加账号」→「隔离 OAuth 登录」→「生成官方 OAuth 登录链接」，
+    在浏览器完成授权。添加成功后，点击对应账号旁的「切换」即可启用。
+  · 切换前先保存工作。切换会替换 Codex 当前使用的 auth.json。
+    已运行的桌面端或终端会话需重新打开。自动重启可能强制关闭相关进程，默认关闭。
+
+轻量常驻与更新
+  · 「关窗缩托盘」默认开启。点 × 后界面和 WebView2 子进程会退出。
+    左键托盘图标重新打开，右键可刷新额度或「退出程序」。
+  · 更新时请先从托盘退出，再用新版替换旧的 exe。请勿同时运行新旧版本。
+  · 如果无法显示窗口，检查是否安装了 Microsoft Edge WebView2 Runtime。
+    https://developer.microsoft.com/microsoft-edge/webview2/
+
+请只使用自己的账号。请勿发送登录链接、设备码、auth.json 或 .codex-switcher 文件夹。
+凭证库默认保存在当前用户的 %USERPROFILE%\.codex-switcher 下。
+凭证和切换备份由 Windows DPAPI 加密，账号索引中的邮箱和备注为明文。
+活动 auth.json 及登录、查额度时使用的临时文件也可能含有明文令牌。
+移除列表中的账号不会注销 Codex，也不会清除已留存的备份。
