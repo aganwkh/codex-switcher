@@ -21,13 +21,14 @@ let refreshProgress = null; // { done, total }
 let editingAccountId = null;
 let pendingDeleteAccount = null;
 
-let activeFilter = "all"; // all | ready | limited
+let activeFilter = "all"; // all | ready | limited | expiry
 let searchQuery = "";
-let sortBy = "smart"; // smart | primary | secondary | reset
+let sortBy = "smart"; // smart | primary | secondary | reset | subscription
 let sortDir = "desc"; // desc | asc
 let selectedAccountId = null;
 let expandedAccountIds = new Set();
 let visibleAccountsCache = [];
+let reminderCount = 0;
 
 let currentAuthUrl = "";
 let currentVerifyUrl = "";
@@ -66,6 +67,9 @@ const el = {
   restartHintBanner: document.getElementById("restartHintBanner"),
   btnRestartDesktopNow: document.getElementById("btnRestartDesktopNow"),
   btnDismissRestartHint: document.getElementById("btnDismissRestartHint"),
+  expiryNotice: document.getElementById("expiryNotice"),
+  expirySummary: document.getElementById("expirySummary"),
+  btnExpiryOnly: document.getElementById("btnExpiryOnly"),
 
   metricActive: document.getElementById("metricActive"),
   metricReady: document.getElementById("metricReady"),
@@ -357,11 +361,12 @@ function smartScore(acc, recommendedId) {
   return usable + bottleneck * 1000 + pv * 10 + sv;
 }
 
-function getFilteredSortedAccounts(accounts, recommendedId) {
+function getFilteredSortedAccounts(accounts, recommendedId, nowSec) {
   const q = searchQuery.trim().toLowerCase();
   const filtered = accounts.filter((acc) => {
     if (activeFilter === "ready" && !isUsableStatus(acc.status)) return false;
     if (activeFilter === "limited" && isUsableStatus(acc.status)) return false;
+    if (activeFilter === "expiry" && !needsReminder(acc, nowSec)) return false;
     if (q) {
       const hay = `${acc.alias || ""} ${acc.email || ""} ${acc.notes || ""} ${acc.plan_type || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -386,6 +391,12 @@ function getFilteredSortedAccounts(accounts, recommendedId) {
       if (sa !== sb) return (sa - sb) * dir;
       return ((a.quota?.primary?.remaining_percent ?? -1) - (b.quota?.primary?.remaining_percent ?? -1)) * dir;
     }
+    if (sortBy === "subscription") {
+      const left = a.subscription?.until;
+      const right = b.subscription?.until;
+      if (!left || !right) return Number(!left) - Number(!right);
+      return (left - right) * dir;
+    }
     if (sortBy === "reset") {
       const ra = a.quota?.primary?.resets_at ?? Number.MAX_SAFE_INTEGER;
       const rb = b.quota?.primary?.resets_at ?? Number.MAX_SAFE_INTEGER;
@@ -393,6 +404,90 @@ function getFilteredSortedAccounts(accounts, recommendedId) {
     }
     return (a.alias || "").localeCompare(b.alias || "", "zh-CN") * dir;
   });
+}
+
+const DAY = 86400;
+
+function needsReminder(account, nowSec) {
+  const end = account.subscription?.until;
+  return end && end - nowSec <= 7 * DAY;
+}
+
+function localDateTime(ts) {
+  if (!ts) return "未提供";
+  const d = new Date(ts * 1000);
+  const pad = (v) => String(v).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function subscriptionLeft(seconds) {
+  if (seconds <= 0) return "本期已结束";
+  if (seconds < 3600) return `剩 ${Math.ceil(seconds / 60)} 分钟`;
+  if (seconds < DAY) return `剩 ${Math.ceil(seconds / 3600)} 小时`;
+  return `剩 ${Math.ceil(seconds / DAY)} 天`;
+}
+
+function updateRemaining(badge, nowSec) {
+  const seconds = Number(badge.dataset.until) - nowSec;
+  const label = subscriptionLeft(seconds);
+  if (badge.textContent === label) return;
+  badge.textContent = label;
+  badge.classList.toggle("tone-warn", seconds > 3 * DAY && seconds <= 7 * DAY);
+  badge.classList.toggle("tone-danger", seconds <= 3 * DAY);
+}
+
+function buildSubscriptionCell(period, nowSec) {
+  const {start, until, checked_at} = period || {};
+  const cell = document.createElement("div");
+  cell.className = "cell-subscription tabular";
+  if (!start && !until) {
+    cell.textContent = "未提供";
+    cell.title = "当前凭证中没有订阅起止时间";
+    return cell;
+  }
+  const dates = document.createElement("div");
+  dates.className = "subscription-dates";
+  dates.textContent = `起  ${localDateTime(start)}\n止  ${localDateTime(until)}`;
+  const badge = document.createElement("span");
+  badge.className = "subscription-left";
+  if (until) {
+    badge.dataset.until = until;
+    updateRemaining(badge, nowSec);
+  } else {
+    badge.textContent = "未知";
+  }
+  cell.title = `凭证记录的订阅周期（本机时间）\n${dates.textContent}`
+    + (checked_at ? `\n上次核对  ${localDateTime(checked_at)}` : "")
+    + "\n续订后记录可能延迟更新，请以订阅页面为准。";
+  cell.append(dates, badge);
+  return cell;
+}
+
+function updateExpiryNotice(accounts, nowSec) {
+  let soon = 0, ended = 0, nearest = Infinity;
+  for (const account of accounts) {
+    if (!needsReminder(account, nowSec)) continue;
+    const left = account.subscription.until - nowSec;
+    if (left <= 0) ended++;
+    else {
+      soon++;
+      nearest = Math.min(nearest, left);
+    }
+  }
+  const count = soon + ended;
+  if (!count) {
+    if (!el.expiryNotice.hidden) el.expiryNotice.hidden = true;
+    if (activeFilter === "expiry") activeFilter = "all";
+    return 0;
+  }
+  if (el.expiryNotice.hidden) el.expiryNotice.hidden = false;
+  const parts = [];
+  if (soon) parts.push(`${soon} 个账号将在 7 天内到期，${soon > 1 ? "最早到期的" : ""}还${subscriptionLeft(nearest)}`);
+  if (ended) parts.push(`${ended} 个账号已到本期结束时间，请核对续订情况`);
+  const summary = parts.join("  ·  ");
+  if (el.expirySummary.textContent !== summary) el.expirySummary.textContent = summary;
+  el.expiryNotice.classList.toggle("is-urgent", nearest <= 3 * DAY);
+  return count;
 }
 
 function buildQuotaCell(win, nowSec) {
@@ -594,7 +689,9 @@ function renderAccountItem(account, isRecommended, maskEmails, nowSec) {
     row.appendChild(buildQuotaCell(quota?.secondary || null, nowSec));
   }
 
-  /* Col 4: Status & Freshness */
+  row.appendChild(buildSubscriptionCell(account.subscription, nowSec));
+
+  /* Col 5: Status & Freshness */
   const cellStatus = document.createElement("div");
   cellStatus.className = "cell-status";
 
@@ -613,7 +710,7 @@ function renderAccountItem(account, isRecommended, maskEmails, nowSec) {
   cellStatus.append(stLine, updLine);
   row.appendChild(cellStatus);
 
-  /* Col 5: Actions */
+  /* Col 6: Actions */
   const cellAct = document.createElement("div");
   cellAct.className = "cell-actions";
 
@@ -793,6 +890,10 @@ function renderState() {
   el.btnSearchClear.hidden = searchQuery.length === 0;
 
   /* Filter counts */
+  reminderCount = updateExpiryNotice(accounts, nowSec);
+  const only = activeFilter === "expiry";
+  el.btnExpiryOnly.textContent = only ? "显示全部" : "只看提醒";
+  el.btnExpiryOnly.setAttribute("aria-pressed", String(only));
   el.countAll.textContent = String(accounts.length);
   el.countReady.textContent = String(readyAccs.length);
   el.countLimited.textContent = String(limitedAccs.length);
@@ -816,7 +917,7 @@ function renderState() {
     el.listToolbar.hidden = false;
     el.listConsole.hidden = false;
 
-    const rows = getFilteredSortedAccounts(accounts, appState.recommended_id);
+    const rows = getFilteredSortedAccounts(accounts, appState.recommended_id, nowSec);
     visibleAccountsCache = rows;
     if (rows.length === 0) {
       el.listNoMatch.hidden = false;
@@ -839,6 +940,13 @@ function renderState() {
 
 function tickCountdowns() {
   const nowSec = Math.floor(Date.now() / 1000);
+  if (appState) {
+    const filtering = activeFilter === "expiry";
+    const count = updateExpiryNotice(appState.accounts || [], nowSec);
+    if (filtering && (!count || count !== reminderCount)) renderState();
+    reminderCount = count;
+    document.querySelectorAll("[data-until]").forEach((badge) => updateRemaining(badge, nowSec));
+  }
   document.querySelectorAll("[data-reset-ts]").forEach((node) => {
     const raw = node.dataset.resetTs;
     if (!raw) return;
@@ -1209,6 +1317,12 @@ el.toggleMinimizeToTray.addEventListener("change", () => {
 });
 
 /* Filters, Search & Sort */
+el.btnExpiryOnly.addEventListener("click", () => {
+  activeFilter = activeFilter === "expiry" ? "all" : "expiry";
+  searchQuery = el.searchInput.value = "";
+  renderState();
+});
+
 document.querySelectorAll(".filter-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     activeFilter = tab.dataset.filter || "all";
@@ -1245,7 +1359,7 @@ document.querySelectorAll(".col-sort").forEach((btn) => {
       sortDir = sortDir === "desc" ? "asc" : "desc";
     } else {
       sortBy = key;
-      sortDir = key === "reset" ? "asc" : "desc";
+      sortDir = key === "reset" || key === "subscription" ? "asc" : "desc";
     }
     renderState();
   });

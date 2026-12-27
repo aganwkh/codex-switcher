@@ -9,10 +9,11 @@ use crate::models::{
     VaultIndex, VaultSettings,
 };
 use crate::paths::{get_codex_auth_path, get_vault_dir};
+use crate::subscription::{CachedSubscription, Subscription};
 use crate::win32::{is_dpapi_active, seal_auth_payload, unseal_auth_payload};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -267,7 +268,8 @@ pub struct AccountVault {
     index_path: PathBuf,
     creds_dir: PathBuf,
     backups_dir: PathBuf,
-    lock: Mutex<()>,
+    // The same vault lock protects both file operations and the display-only date cache.
+    lock: Mutex<HashMap<String, CachedSubscription>>,
 }
 
 impl AccountVault {
@@ -285,7 +287,7 @@ impl AccountVault {
             index_path,
             creds_dir,
             backups_dir,
-            lock: Mutex::new(()),
+            lock: Mutex::new(HashMap::new()),
         })
     }
 
@@ -690,7 +692,7 @@ impl AccountVault {
     }
 
     pub fn delete_profile(&self, profile_id: &str) -> Result<AccountRecord, String> {
-        let _guard = self.lock.lock().map_err(|_| "凭证库锁异常".to_string())?;
+        let mut cache = self.lock.lock().map_err(|_| "凭证库锁异常".to_string())?;
         let mut index = self.load_index_unlocked()?;
         let pos = index
             .accounts
@@ -699,6 +701,7 @@ impl AccountVault {
             .ok_or_else(|| format!("未找到账号: {profile_id}"))?;
         let removed = index.accounts.remove(pos);
         self.save_index_unlocked(&index)?;
+        cache.remove(profile_id);
         let cred = self.cred_path(profile_id);
         if cred.exists() {
             let _ = fs::remove_file(cred);
@@ -799,18 +802,60 @@ impl AccountVault {
             .collect())
     }
 
+    fn subscription_unlocked(
+        &self,
+        id: &str,
+        cache: &mut HashMap<String, CachedSubscription>,
+    ) -> Option<Subscription> {
+        if id.len() != 16 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let modified = fs::metadata(self.cred_path(id))
+            .and_then(|m| m.modified())
+            .ok()?;
+        let previous = cache.get(id);
+        if let Some(entry) = previous.filter(|c| c.modified == modified) {
+            return Some(entry.period);
+        }
+        let period = Subscription::from_auth(&self.read_sealed_auth_unlocked(id).ok()?);
+        let entry = CachedSubscription::new(modified, period, previous);
+        cache.insert(id.to_owned(), entry);
+        Some(period)
+    }
+
+    /// The timer uses only the in-memory dates, even when automatic quota checks are off.
+    pub fn take_subscription_reminder(&self, now: i64) -> Option<String> {
+        let mut cache = self.lock.lock().ok()?;
+        let mut due = cache.values_mut().filter_map(|c| c.take_reminder(now));
+        let mut days = due.next()?;
+        let mut count = 1;
+        for threshold in due {
+            count += 1;
+            days = days.min(threshold);
+        }
+        let window = if days == 1 { "24 小时".into() } else { format!("{days} 天") };
+        let first = if count > 1 { "，最早" } else { "" };
+        Some(format!("按凭证记录，{count} 个账号的订阅{first}将在 {window}内到期。打开切换台查看详情。"))
+    }
+
     pub fn build_dashboard_state(&self, desktop: DesktopAppStatus) -> Result<DashboardState, String> {
-        let _guard = self.lock.lock().map_err(|_| "凭证库锁异常".to_string())?;
+        let mut cache = self.lock.lock().map_err(|_| "凭证库锁异常".to_string())?;
         let live_auth = self.sync_live_auth_unlocked()?;
         let index = self.load_index_unlocked()?;
         let now_ts = now_unix_secs();
         let active_id = live_auth.matched_id.clone();
 
+        let ids: HashSet<_> = index.accounts.iter().map(|a| a.id.as_str()).collect();
+        cache.retain(|id, _| ids.contains(id.as_str()));
         let items: Vec<AccountView> = index
             .accounts
             .iter()
             .map(|a| {
                 let status = compute_quota_status(a.quota.as_ref(), Some(now_ts));
+                let subscription = self.subscription_unlocked(&a.id, &mut cache).unwrap_or_else(|| {
+                    cache.remove(&a.id);
+                    Subscription::default()
+                });
                 AccountView {
                     id: a.id.clone(),
                     alias: if a.alias.trim().is_empty() {
@@ -827,6 +872,7 @@ impl AccountVault {
                         .unwrap_or_else(|| "unknown".to_string()),
                     auth_mode: a.auth_mode.clone(),
                     is_active: active_id.as_deref() == Some(a.id.as_str()),
+                    subscription,
                     quota: a.quota.clone(),
                     status,
                 }
@@ -864,6 +910,43 @@ impl AccountVault {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn subscription_view_leaves_saved_account_untouched() {
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+        let tmp = std::env::temp_dir().join(format!("csw_dates_{}", std::process::id()));
+        let vault = AccountVault::new(Some(tmp.join("vault")), Some(tmp.join("codex"))).unwrap();
+        let payload = json!({"https://api.openai.com/auth": {
+            "chatgpt_subscription_active_start": 1797408000,
+            "chatgpt_subscription_active_until": 1800000000
+        }});
+        let token = format!("demo.{}.invalid", URL_SAFE_NO_PAD.encode(payload.to_string()));
+        let auth = json!({"auth_mode":"chatgpt","tokens":{
+            "account_id":"demo", "access_token":token, "refresh_token":"demo-only"
+        }});
+        let (record, _) = vault.save_auth(&auth, Some("Example"), None, None, false).unwrap();
+        let path = vault.cred_path(&record.id);
+        let index = fs::read(&vault.index_path).unwrap();
+        let sealed = fs::read(&path).unwrap();
+        let read = || vault.build_dashboard_state(DesktopAppStatus::default()).unwrap();
+        let state = read();
+        assert_eq!(state.accounts[0].subscription.start, Some(1797408000));
+        assert_eq!(state.accounts[0].subscription.until, Some(1800000000));
+        let view = serde_json::to_string(&state).unwrap();
+        assert!(!view.contains(&token) && !view.contains("demo-only"));
+        let message = vault.take_subscription_reminder(1799900000).unwrap();
+        assert!(message.contains("3 天") && !message.contains("Example"));
+        assert_eq!(read().accounts[0].subscription, state.accounts[0].subscription);
+        assert!(vault.take_subscription_reminder(1799900000).is_none());
+        assert_eq!(index, fs::read(&vault.index_path).unwrap());
+        assert_eq!(sealed, fs::read(&path).unwrap());
+        assert_eq!(fs::read_dir(&vault.backups_dir).unwrap().count(), 0);
+
+        fs::remove_file(path).unwrap();
+        assert_eq!(read().accounts[0].subscription, Subscription::default());
+        assert!(vault.take_subscription_reminder(1799999999).is_none());
+        fs::remove_dir_all(tmp).unwrap();
+    }
 
     #[test]
     fn vault_save_switch_delete_roundtrip() {

@@ -17,6 +17,7 @@ mod desktop_app;
 mod jwt_meta;
 mod models;
 mod paths;
+mod subscription;
 mod vault;
 mod win32;
 
@@ -142,6 +143,13 @@ pub fn open_or_focus_main_window(app: &AppHandle) {
 fn spawn_auto_refresh_daemon(app: AppHandle, vault: Arc<AccountVault>, busy: Arc<AtomicBool>) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_secs(30));
+        if let Some(message) = vault.take_subscription_reminder(now_unix_secs()) {
+            if let Some(tray) = app.tray_by_id(MAIN_TRAY_ID) {
+                let _ = tray.with_inner_tray_icon(move |icon| {
+                    win32::notify_subscription(icon.window_handle(), &message);
+                });
+            }
+        }
         let Ok(settings) = vault.get_settings() else {
             continue;
         };

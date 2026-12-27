@@ -45,6 +45,33 @@ mod imp {
         OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
     }
 
+    pub fn notify_subscription(hwnd: HWND, message: &str) {
+        use windows_sys::Win32::UI::Shell::{
+            Shell_NotifyIconW, NIF_INFO, NIIF_INFO, NIIF_RESPECT_QUIET_TIME, NIM_MODIFY,
+            NOTIFYICONDATAW,
+        };
+        // Tauri owns the icon and HWND. Only modify its notification text.
+        let mut data = NOTIFYICONDATAW {
+            cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: hwnd,
+            uFlags: NIF_INFO,
+            dwInfoFlags: NIIF_INFO | NIIF_RESPECT_QUIET_TIME,
+            ..unsafe { std::mem::zeroed() }
+        };
+        let title = to_wide_null("Codex 凭证切换台 · 订阅提醒");
+        data.szInfoTitle[..title.len()].copy_from_slice(&title);
+        for (dst, src) in data.szInfo[..255].iter_mut().zip(message.encode_utf16()) {
+            *dst = src;
+        }
+        // tray-icon 0.27 assigns the first icon ID 1 or 2 depending on builder ID allocation.
+        for id in [2, 1] {
+            data.uID = id;
+            if unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) } != 0 {
+                break;
+            }
+        }
+    }
+
     /// Query the current user's registered main package, even when the desktop app is closed.
     pub fn codex_desktop_dir() -> Option<PathBuf> {
         use windows_sys::core::w;

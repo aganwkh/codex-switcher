@@ -217,6 +217,7 @@ pub struct AccountView {
     pub plan_type: String,
     pub auth_mode: String,
     pub is_active: bool,
+    pub subscription: crate::subscription::Subscription,
     pub quota: Option<QuotaSnapshot>,
     pub status: String,
 }

@@ -186,6 +186,15 @@
           </div>
         </section>
 
+        <section id="expiryNotice" class="notice-strip expiry-notice" hidden aria-label="订阅提醒">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21a3 3 0 0 0 4 0"/>
+          </svg>
+          <strong>订阅提醒</strong>
+          <span id="expirySummary" role="status"></span>
+          <button type="button" class="link-action" id="btnExpiryOnly" aria-pressed="false">只看提醒</button>
+        </section>
+
         <!-- Filter & Search Toolbar -->
         <section class="list-toolbar" id="listToolbar" hidden aria-label="筛选与搜索">
           <div class="filter-seg" role="tablist" aria-label="状态筛选">
@@ -235,6 +244,11 @@
             <button type="button" class="col-sort" data-sort="secondary" id="sortSecondary" title="按每周剩余额度排序">
               <span>每周额度（7 天）</span>
               <span class="sort-ind" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="col-sort" data-sort="subscription" title="按订阅到期时间排序，时间按本机时区显示">
+              <span>订阅起止时间</span>
+              <span class="sort-ind" aria-hidden="true"></span>
+              <span class="expiry-heading">剩余时间</span>
             </button>
             <button type="button" class="col-sort" data-sort="reset" id="sortReset" title="按最早重置时间排序">
               <span>状态与更新</span>

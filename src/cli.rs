@@ -53,7 +53,7 @@ fn print_help() {
         "Codex 凭证切换台 (Rust 原生版 v{})\n\
         \n用法:\n\
         \x20 codex-switcher                  直接启动原生 GPU 图形界面（无黑框）\n\
-        \x20 codex-switcher status           查看所有账号与 5h / 每周剩余额度\n\
+        \x20 codex-switcher status           查看所有账号、订阅周期与 5h / 每周剩余额度\n\
         \x20 codex-switcher refresh [目标]    并发刷新全部（或指定）账号实时额度\n\
         \x20 codex-switcher use <目标> [--restart-desktop]   切换到指定账号（序号/别名/邮箱）\n\
         \x20 codex-switcher best [--refresh] [--restart-desktop]  切换到余量最充裕账号\n\
@@ -81,6 +81,7 @@ fn cmd_status(vault: &AccountVault) -> i32 {
         "#", "别名", "套餐", "5h剩余", "周剩余", "状态", "邮箱"
     );
     println!("{}", "-".repeat(78));
+    let now = crate::vault::now_unix_secs();
     for (idx, acc) in state.accounts.iter().enumerate() {
         let marker = if acc.is_active { "*" } else { " " };
         let p5 = acc
@@ -110,6 +111,7 @@ fn cmd_status(vault: &AccountVault) -> i32 {
             acc.status,
             email
         );
+        println!("     订阅  {}", acc.subscription.summary(now));
     }
     0
 }
