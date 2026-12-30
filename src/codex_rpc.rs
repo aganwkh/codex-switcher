@@ -719,6 +719,54 @@ pub fn refresh_all_accounts_streaming<F>(
     }
 }
 
+fn update_login_state(
+    state: &Mutex<LoginSessionView>,
+    session_id: &str,
+    update: impl FnOnce(&mut LoginSessionView),
+    notify: impl FnOnce(LoginSessionView),
+) {
+    let view = {
+        let Ok(mut session) = state.lock() else {
+            return;
+        };
+        if session.session_id != session_id {
+            return;
+        }
+        update(&mut session);
+        session.clone()
+    };
+    // Tray updates wait on the UI thread, which may already be resetting this session.
+    notify(view);
+}
+
+#[test]
+fn login_completion_allows_immediate_ui_reset() {
+    let state = Mutex::new(LoginSessionView {
+        session_id: "current".into(),
+        phase: LoginPhase::Pending,
+        ..Default::default()
+    });
+    update_login_state(
+        &state,
+        "previous",
+        |_| panic!("stale login changed the active session"),
+        |_| panic!("stale login notified the UI"),
+    );
+    update_login_state(
+        &state,
+        "current",
+        |s| s.phase = LoginPhase::Completed,
+        |view| {
+            assert_eq!(view.phase, LoginPhase::Completed);
+            let mut session = state
+                .try_lock()
+                .expect("UI reset blocked by login callback");
+            *session = LoginSessionView::default();
+        },
+    );
+    assert_eq!(state.lock().unwrap().phase, LoginPhase::Idle);
+}
+
 /// Manages an isolated OAuth or Device-Code login session without touching `~/.codex/auth.json`.
 pub struct LoginSessionManager {
     vault: Arc<AccountVault>,
@@ -795,16 +843,10 @@ impl LoginSessionManager {
 
         let vault = Arc::clone(&self.vault);
         let state = Arc::clone(&self.state);
-        let cb = Arc::new(on_update);
 
         thread::spawn(move || {
             let update_state = |f: &dyn Fn(&mut LoginSessionView)| {
-                if let Ok(mut guard) = state.lock() {
-                    if guard.session_id == session_id {
-                        f(&mut guard);
-                        cb(guard.clone());
-                    }
-                }
+                update_login_state(&state, &session_id, f, &on_update);
             };
 
             let tmp_dir = match make_temp_dir("codex_sw_login_") {
